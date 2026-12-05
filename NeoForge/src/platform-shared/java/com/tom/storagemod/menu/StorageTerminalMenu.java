@@ -35,6 +35,9 @@ import com.tom.storagemod.util.TerminalSyncManager.InteractHandler;
 import com.tom.storagemod.util.TerminalSyncManager.SlotAction;
 
 public class StorageTerminalMenu extends RecipeBookMenu implements IDataReceiver, InteractHandler {
+	private static final int ACTIVE_SYNC_INTERVAL = 2;
+	private static final int IDLE_SYNC_INTERVAL = 8;
+
 	protected StorageTerminalBlockEntity te;
 	protected int playerSlotsStart;
 	public List<SlotStorage> storageSlotList = new ArrayList<>();
@@ -44,6 +47,8 @@ public class StorageTerminalMenu extends RecipeBookMenu implements IDataReceiver
 	public List<SlotData> slotData = new ArrayList<>();
 	public TerminalSyncManager sync;
 	private int lines;
+	private long nextSyncTick = Long.MIN_VALUE;
+	private int lastSyncedChangeCount;
 	protected Inventory pinv;
 	public Runnable onPacket;
 	public int sorting, modes, searchType = -1, beaconLvl, changeCount;
@@ -218,12 +223,21 @@ public class StorageTerminalMenu extends RecipeBookMenu implements IDataReceiver
 
 	@Override
 	public void broadcastChanges() {
-		if(te == null)return;
+		if (te == null || !(pinv.player instanceof ServerPlayer player))return;
+		long time = player.level().getGameTime();
+		int changes = te.getChangeCount();
+		boolean searchChanged = !te.getLastSearch().equals(search);
+		boolean itemsChanged = changes != lastSyncedChangeCount;
+
 		Map<StoredItemStack, TerminalItemStack> itemsCount = te.getStacks();
-		sync.update(te.getChangeCount(), itemsCount, (ServerPlayer) pinv.player, !te.getLastSearch().equals(search) ? tag -> {
-			search = te.getLastSearch();
-			tag.putString("s", search);
-		} : null);
+		if (searchChanged || itemsChanged || time >= nextSyncTick) {
+			sync.update(changes, itemsCount, player, searchChanged ? tag -> {
+				search = te.getLastSearch();
+				tag.putString("s", search);
+			} : null);
+			lastSyncedChangeCount = changes;
+			nextSyncTick = time + (searchChanged || itemsChanged ? ACTIVE_SYNC_INTERVAL : IDLE_SYNC_INTERVAL);
+		}
 		super.broadcastChanges();
 	}
 

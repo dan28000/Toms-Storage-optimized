@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 import com.tom.storagemod.Config;
 import com.tom.storagemod.block.entity.IInventoryConnector;
@@ -33,13 +34,14 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 	}
 
 	public void build(IInventoryConnector self, Collection<IInventoryConnector> connectors) {
-		connected.clear();
+		List<IInventoryAccess> newConnections = new ArrayList<>();
 		Queue<IInventoryConnector> q = new ArrayDeque<>();
 		q.add(self);
 		q.addAll(connectors);
 		Set<IInventoryConnector> all = new HashSet<>();
 		while (!q.isEmpty()) {
 			IInventoryConnector ic = q.poll();
+			if (ic instanceof BlockEntity be && be.isRemoved())continue;
 			if (all.add(ic)) {
 				q.addAll(ic.getConnectedConnectors());
 			}
@@ -55,8 +57,11 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 				IInventoryAccess root = a.getRootHandler(dejaVu);
 				if (root instanceof MultiInventoryAccess)continue;//skip
 				if (allRoots.add(root))
-					connected.add(a);
+					newConnections.add(a);
 			}
+		}
+		if (!connected.equals(newConnections)) {
+			connected = newConnections;
 		}
 		refresh();
 	}
@@ -109,7 +114,7 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 	}
 
 	public void clear() {
-		connected.clear();
+		connected = Collections.emptyList();
 	}
 
 	public int getInventoryCount() {
@@ -151,6 +156,7 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 
 	protected class MultiChangeTracker implements IInventoryChangeTracker {
 		private long lastUpdate, lastChange;
+		private List<IInventoryAccess> trackedConnections = List.of();
 		private long[] trackers = new long[0];
 		private ItemList[] items = new ItemList[0];
 
@@ -191,8 +197,9 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 
 		@Override
 		public long getChangeTracker(Level level) {
-			if (lastUpdate != level.getGameTime()) {
-				if (trackers.length != connected.size()) {
+			boolean topologyChanged = trackedConnections != connected && !trackedConnections.equals(connected);
+			if (topologyChanged || lastUpdate != level.getGameTime()) {
+				if (topologyChanged) {
 					trackers = new long[connected.size()];
 					items = new ItemList[connected.size()];
 					for (int i = 0;i<connected.size();i++) {
@@ -200,6 +207,8 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 						trackers[i] = tr.getChangeTracker(level);
 					}
 					lastChange = System.nanoTime();
+					lastUpdate = level.getGameTime();
+					trackedConnections = connected;
 					return lastChange;
 				}
 				boolean ch = false;
@@ -218,6 +227,7 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 				}
 				if (ch)lastChange = System.nanoTime();
 				lastUpdate = level.getGameTime();
+				trackedConnections = connected;
 			}
 			return lastChange;
 		}

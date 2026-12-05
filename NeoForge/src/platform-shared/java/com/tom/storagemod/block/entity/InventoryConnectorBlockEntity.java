@@ -34,11 +34,16 @@ import com.tom.storagemod.util.InventoryConnectorConfigUtil;
 import com.tom.storagemod.util.TickerUtil.TickableServer;
 
 public class InventoryConnectorBlockEntity extends PlatformBlockEntity implements TickableServer, IInventoryConnector, IInventory, IInventoryConnectorReference {
+	private static final int REBUILD_INTERVAL = 200;
+
 	private MultiInventoryAccess handler = new PlatformMultiInventoryAccess();
 	private Map<BlockFace, BlockInventoryAccess> invAccesses = new HashMap<>();
 	private Set<IInventoryAccess> connectedInvs = new HashSet<>();
 	private Set<IInventoryConnector> linkedConnectors = new HashSet<>();
 	private Set<BlockFace> interfaces = new HashSet<>();
+	private boolean networkDirty = true;
+	private boolean handlerDirty = true;
+	private long lastRebuildTick = Long.MIN_VALUE;
 
 	public InventoryConnectorBlockEntity(BlockPos p_155229_, BlockState p_155230_) {
 		super(Content.connectorBE.get(), p_155229_, p_155230_);
@@ -46,11 +51,39 @@ public class InventoryConnectorBlockEntity extends PlatformBlockEntity implement
 
 	@Override
 	public void updateServer() {
+		if (level == null)return;
 		long time = level.getGameTime();
-		if(time % 20 == Math.abs(worldPosition.hashCode()) % 20) {
+		if (time % 20 != Math.abs(worldPosition.hashCode() % 20))return;
+
+		if (networkDirty || lastRebuildTick == Long.MIN_VALUE || time - lastRebuildTick >= REBUILD_INTERVAL) {
+			var previousInventories = Set.copyOf(connectedInvs);
+			var previousConnectors = Set.copyOf(linkedConnectors);
 			detectTouchingInventories();
 			detectCableNetwork();
+			if (!previousInventories.equals(connectedInvs) || !previousConnectors.equals(linkedConnectors)) {
+				// Peers that rebuilt before our scan may still have the previous connections.
+				markLinkedHandlersDirty(previousConnectors);
+				markLinkedHandlersDirty(linkedConnectors);
+			}
+			networkDirty = false;
+			handlerDirty = true;
+			lastRebuildTick = time;
+		}
+		if (handlerDirty) {
 			handler.build(this, linkedConnectors);
+			handlerDirty = false;
+		}
+	}
+
+	public void markNetworkDirty() {
+		networkDirty = true;
+	}
+
+	private void markLinkedHandlersDirty(Collection<IInventoryConnector> connectors) {
+		for (IInventoryConnector connector : connectors) {
+			if (connector instanceof InventoryConnectorBlockEntity peer) {
+				peer.handlerDirty = true;
+			}
 		}
 	}
 
@@ -63,7 +96,7 @@ public class InventoryConnectorBlockEntity extends PlatformBlockEntity implement
 
 			BlockEntity be = level.getBlockEntity(p);
 			if (be == this)continue;
-			if (be instanceof IInventoryConnector te)
+			if (be instanceof IInventoryConnector te && !be.isRemoved())
 				linkedConnectors.add(te);
 		}
 	}
@@ -160,6 +193,11 @@ public class InventoryConnectorBlockEntity extends PlatformBlockEntity implement
 	@Override
 	public void setRemoved() {
 		super.setRemoved();
+		for (IInventoryConnector connector : linkedConnectors) {
+			if (connector instanceof InventoryConnectorBlockEntity peer) {
+				peer.markNetworkDirty();
+			}
+		}
 		invAccesses.clear();
 		handler.clear();
 	}

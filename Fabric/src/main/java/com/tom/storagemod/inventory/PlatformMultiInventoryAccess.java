@@ -23,18 +23,15 @@ public class PlatformMultiInventoryAccess extends MultiInventoryAccess implement
 	@Override
 	public long insert(ItemVariant resource, long maxAmount, TransactionContext transaction) {
 		StoragePreconditions.notNegative(maxAmount);
-		if(calling)return 0L;
+		if (calling || maxAmount == 0 || resource.isBlank())return 0L;
 		calling = true;
 		long amount = 0;
 
 		try (Transaction iterationTransaction = Transaction.openNested(transaction)) {
 			for (IInventoryAccess part : connected) {
 				Storage<ItemVariant> h = part.getPlatformHandler();
-				if (h == null)continue;
-				try (Transaction transferTransaction = iterationTransaction.openNested()) {
-					amount += h.insert(resource, maxAmount - amount, transferTransaction);
-					transferTransaction.commit();
-				}
+				if (h == null || !h.supportsInsertion())continue;
+				amount += h.insert(resource, maxAmount - amount, iterationTransaction);
 				if (amount == maxAmount) break;
 			}
 
@@ -49,18 +46,15 @@ public class PlatformMultiInventoryAccess extends MultiInventoryAccess implement
 	@Override
 	public long extract(ItemVariant resource, long maxAmount, TransactionContext transaction) {
 		StoragePreconditions.notNegative(maxAmount);
-		if(calling)return 0L;
+		if (calling || maxAmount == 0 || resource.isBlank())return 0L;
 		calling = true;
 		long amount = 0;
 
 		try (Transaction iterationTransaction = Transaction.openNested(transaction)) {
 			for (IInventoryAccess part : connected) {
 				Storage<ItemVariant> h = part.getPlatformHandler();
-				if (h == null)continue;
-				try (Transaction transferTransaction = iterationTransaction.openNested()) {
-					amount += h.extract(resource, maxAmount - amount, transferTransaction);
-					transferTransaction.commit();
-				}
+				if (h == null || !h.supportsExtraction())continue;
+				amount += h.extract(resource, maxAmount - amount, iterationTransaction);
 				if (amount == maxAmount) break;
 			}
 			iterationTransaction.commit();
@@ -73,28 +67,49 @@ public class PlatformMultiInventoryAccess extends MultiInventoryAccess implement
 
 	@Override
 	public Iterator<StorageView<ItemVariant>> iterator() {
+		return createIterator(false);
+	}
+
+	@Override
+	public Iterator<StorageView<ItemVariant>> nonEmptyIterator() {
+		return createIterator(true);
+	}
+
+	private Iterator<StorageView<ItemVariant>> createIterator(boolean nonEmpty) {
 		if(iterating) {
 			new Throwable("Recursive storage access").printStackTrace();
 			return Collections.emptyIterator();
 		}
-		return new MultiIterator();
+		return new MultiIterator(nonEmpty);
 	}
 
 	/**
 	 * The combined iterator for multiple storages.
 	 */
 	private class MultiIterator implements Iterator<StorageView<ItemVariant>> {
-		final Iterator<IInventoryAccess> partIterator = connected.iterator();
-		// Always holds the next StorageView<T>, except during next() while the iterator is being advanced.
-		Iterator<? extends StorageView<ItemVariant>> currentPartIterator = null;
+		private final Iterator<IInventoryAccess> partIterator = connected.iterator();
+		private final boolean nonEmpty;
+		private Iterator<StorageView<ItemVariant>> currentPartIterator = Collections.emptyIterator();
 
-		MultiIterator() {
-			advanceCurrentPartIterator();
+		MultiIterator(boolean nonEmpty) {
+			this.nonEmpty = nonEmpty;
 		}
 
 		@Override
 		public boolean hasNext() {
-			return currentPartIterator != null && currentPartIterator.hasNext();
+			iterating = true;
+			try {
+				while (!currentPartIterator.hasNext()) {
+					if (!partIterator.hasNext())return false;
+					Storage<ItemVariant> handler = partIterator.next().getPlatformHandler();
+					if (handler != null) {
+						currentPartIterator = nonEmpty ? handler.nonEmptyIterator() : handler.iterator();
+					}
+				}
+				return true;
+			} finally {
+				iterating = false;
+			}
 		}
 
 		@Override
@@ -103,28 +118,12 @@ public class PlatformMultiInventoryAccess extends MultiInventoryAccess implement
 				throw new NoSuchElementException();
 			}
 
-			StorageView<ItemVariant> returned = currentPartIterator.next();
-
-			// Advance the current part iterator
-			if (!currentPartIterator.hasNext()) {
-				advanceCurrentPartIterator();
-			}
-
-			return returned;
-		}
-
-		private void advanceCurrentPartIterator() {
 			iterating = true;
-			while (partIterator.hasNext()) {
-				Storage<ItemVariant> h = partIterator.next().getPlatformHandler();
-				if (h == null)h = Storage.empty();
-				this.currentPartIterator = h.iterator();
-
-				if (this.currentPartIterator.hasNext()) {
-					break;
-				}
+			try {
+				return currentPartIterator.next();
+			} finally {
+				iterating = false;
 			}
-			iterating = false;
 		}
 	}
 }

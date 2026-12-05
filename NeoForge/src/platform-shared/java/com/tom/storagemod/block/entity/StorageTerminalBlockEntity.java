@@ -40,6 +40,8 @@ import com.tom.storagemod.util.TickerUtil.TickableServer;
 import com.tom.storagemod.util.Util;
 
 public class StorageTerminalBlockEntity extends PlatformBlockEntity implements MenuProvider, TickableServer {
+	private static final int ITEM_REFRESH_INTERVAL = 10;
+
 	private NetworkInventory itemCache = new NetworkInventory();
 	private Map<StoredItemStack, TerminalItemStack> items = new HashMap<>();
 	private int sort;
@@ -50,6 +52,8 @@ public class StorageTerminalBlockEntity extends PlatformBlockEntity implements M
 	private int changeCount;
 	private int beaconLevel;
 	private long changeTracker;
+	private IInventoryChangeTracker lastTracker;
+	private long lastScanTick = Long.MIN_VALUE;
 	private int slotCount, freeCount;
 
 	public StorageTerminalBlockEntity(BlockPos pos, BlockState state) {
@@ -84,8 +88,14 @@ public class StorageTerminalBlockEntity extends PlatformBlockEntity implements M
 	}
 
 	public Map<StoredItemStack, TerminalItemStack> getStacks() {
-		updateItems = true;
+		if (level != null && !level.isClientSide() && isItemRefreshDue()) {
+			updateItems = true;
+		}
 		return items;
+	}
+
+	private boolean isItemRefreshDue() {
+		return lastScanTick == Long.MIN_VALUE || level.getGameTime() - lastScanTick >= ITEM_REFRESH_INTERVAL;
 	}
 
 	public StoredItemStack pullStack(StoredItemStack stack, long max) {
@@ -93,13 +103,17 @@ public class StorageTerminalBlockEntity extends PlatformBlockEntity implements M
 		IInventoryAccess ii = itemCache.getAccess(level, worldPosition);
 		ItemStack ex = ii.pullMatchingStack(stack.getStack(), max);
 		if (ex.isEmpty())return null;
+		updateItems = true;
 		return new StoredItemStack(ex);
 	}
 
 	public StoredItemStack pushStack(StoredItemStack stack) {
 		if (stack == null)return null;
 		IInventoryAccess ii = itemCache.getAccess(level, worldPosition);
-		ItemStack r = ii.pushStack(stack.getActualStack());
+		ItemStack input = stack.getActualStack();
+		int count = input.getCount();
+		ItemStack r = ii.pushStack(input);
+		updateItems |= r.getCount() < count;
 		if (r.isEmpty())return null;
 		return new StoredItemStack(r);
 	}
@@ -123,13 +137,12 @@ public class StorageTerminalBlockEntity extends PlatformBlockEntity implements M
 
 	@Override
 	public void updateServer() {
+		if (level == null)return;
 		if(updateItems) {
 			IInventoryAccess ii = itemCache.getAccess(level, worldPosition);
 			IInventoryChangeTracker tr = ii.tracker();
 			long ct = tr.getChangeTracker(level);
-			if (changeTracker != ct) {
-				changeTracker = ct;
-
+			if (lastTracker != tr || changeTracker != ct) {
 				if (Config.get().runMultithreaded) {
 					items = tr.streamWrappedStacks(true).map(TerminalItemStack::new)
 							.collect(Collectors.groupingBy(Function.identity(), Util.reducingWithCopy(null, TerminalItemStack::merge, TerminalItemStack::new)));
@@ -141,9 +154,12 @@ public class StorageTerminalBlockEntity extends PlatformBlockEntity implements M
 				}
 				slotCount = Mth.clamp(ii.getSlotCount(), 0, Short.MAX_VALUE);
 				freeCount = Mth.clamp(ii.getFreeSlotCount(), 0, Short.MAX_VALUE);
+				lastTracker = tr;
+				changeTracker = ct;
 				changeCount++;
 			}
 			updateItems = false;
+			lastScanTick = level.getGameTime();
 		}
 		if(level.getGameTime() % 40 == Math.abs(worldPosition.hashCode()) % 40) {
 			beaconLevel = BlockPos.betweenClosedStream(new AABB(worldPosition).inflate(8)).mapToInt(p -> {

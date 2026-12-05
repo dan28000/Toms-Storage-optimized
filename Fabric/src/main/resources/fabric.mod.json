@@ -42,6 +42,7 @@
 	]
   },
   "mixins": [
+    "tomsstorage.mixins.json"
   ],
 	"accessWidener" : "tomsstorage.accesswidener",
   "depends": {

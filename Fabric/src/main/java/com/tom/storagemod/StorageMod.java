@@ -49,6 +49,7 @@ import com.tom.storagemod.network.OpenTerminalPacket;
 import com.tom.storagemod.platform.Platform;
 import com.tom.storagemod.platform.PlatformItem;
 import com.tom.storagemod.util.IDataReceiver;
+import com.tom.storagemod.util.NetworkDirtyPropagation;
 import com.tom.storagemod.util.PlayerInvUtil;
 import com.tom.storagemod.util.TickerUtil.OnLoadListener;
 
@@ -148,6 +149,11 @@ public class StorageMod implements ModInitializer {
 			return InteractionResult.PASS;
 		});
 		UseBlockCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, rl);
+
+		PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, entity) -> {
+			NetworkDirtyPropagation.onBlockChanged(world, pos, state);
+			return true;
+		});
 
 		PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, entity) -> {
 			if (entity != null) {

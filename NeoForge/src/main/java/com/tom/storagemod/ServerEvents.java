@@ -1,5 +1,6 @@
 package com.tom.storagemod;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -12,12 +13,16 @@ import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import com.tom.storagemod.block.entity.BlockFilterAttachment;
 import com.tom.storagemod.item.ILeftClickListener;
 import com.tom.storagemod.platform.Platform;
+import com.tom.storagemod.util.NetworkDirtyPropagation;
 
 @EventBusSubscriber(modid = StorageMod.modid)
 public class ServerEvents {
 
 	@SubscribeEvent(priority = EventPriority.LOW)
 	public static void onBlockBreak(BreakBlockEvent event) {
+		if (event.getLevel() instanceof ServerLevel level) {
+			NetworkDirtyPropagation.onBlockChanged(level, event.getPos(), event.getState());
+		}
 		BlockEntity be = event.getLevel().getBlockEntity(event.getPos());
 		if (be == null || !be.hasData(Platform.BLOCK_FILTER))return;
 		BlockFilterAttachment d = be.getData(Platform.BLOCK_FILTER);

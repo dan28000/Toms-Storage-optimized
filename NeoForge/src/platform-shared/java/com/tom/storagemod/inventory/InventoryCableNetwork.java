@@ -12,6 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import com.tom.storagemod.block.IInventoryCable;
+import com.tom.storagemod.block.entity.InventoryConnectorBlockEntity;
 import com.tom.storagemod.util.BlockFace;
 import com.tom.storagemod.util.WorldStates;
 
@@ -57,7 +58,13 @@ public class InventoryCableNetwork {
 
 	public void markNodeInvalid(BlockPos pos) {
 		CableCache cc = caches.get(pos);
-		if (cc != null)cc.cables.forEach(caches::remove);
+		if (cc == null)return;
+		cc.cables.forEach(caches::remove);
+		for (BlockPos node : cc.attached) {
+			if (level.isLoaded(node) && level.getBlockEntity(node) instanceof InventoryConnectorBlockEntity connector) {
+				connector.markNetworkDirty();
+			}
+		}
 	}
 
 	public void markNodeInvalid(BlockFace pos) {

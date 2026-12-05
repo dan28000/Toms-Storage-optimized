@@ -7,14 +7,28 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 import com.tom.storagemod.block.BlockWithTooltip;
+import com.tom.storagemod.util.NetworkDirtyPropagation;
 
 public class BlockItemTSS extends BlockItem {
 
 	public BlockItemTSS(Block p_40565_, Properties p_40566_) {
 		super(p_40565_, p_40566_);
+	}
+
+	@Override
+	protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
+		if (!super.placeBlock(context, state))return false;
+		var level = context.getLevel();
+		var pos = context.getClickedPos();
+		if (!level.isClientSide()) {
+			NetworkDirtyPropagation.onBlockChanged(level, pos, level.getBlockState(pos));
+		}
+		return true;
 	}
 
 	@Override

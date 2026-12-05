@@ -34,6 +34,9 @@ authors="tom5454" #optional
 description='''
 Simple vanilla style storage mod.
 '''
+[[mixins]]
+config="tomsstorage.mixins.json"
+
 # A dependency - use the . to indicate dependency for a specific modid. Dependencies are optional.
 [[dependencies.toms_storage]] #optional
     # the modid of the dependency
