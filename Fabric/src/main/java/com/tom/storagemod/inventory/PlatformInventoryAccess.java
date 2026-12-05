@@ -95,6 +95,10 @@ public interface PlatformInventoryAccess extends IInventoryAccess {
 			return get() != null;
 		}
 
+		VanillaMultiblockInventories.ChestKey getChestKey() {
+			return cache == null ? null : VanillaMultiblockInventories.getChestKey(cache.getLevel(), cache.getPos());
+		}
+
 		@Override
 		public void markInvalid() {
 			cache = null;

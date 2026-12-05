@@ -20,6 +20,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import com.tom.storagemod.Config;
 import com.tom.storagemod.block.entity.IInventoryConnector;
+import com.tom.storagemod.inventory.PlatformInventoryAccess.BlockInventoryAccess;
+import com.tom.storagemod.inventory.VanillaMultiblockInventories.ChestKey;
 import com.tom.storagemod.inventory.filter.ItemPredicate;
 import com.tom.storagemod.util.Priority;
 import com.tom.storagemod.util.Priority.IPriority;
@@ -46,18 +48,24 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 				q.addAll(ic.getConnectedConnectors());
 			}
 		}
-		Set<Object> seenHandlers = new HashSet<>();
-		var map = all.stream().flatMap(c -> c.getConnectedInventories().stream()).filter(e -> seenHandlers.add(e.get())).
+		var map = all.stream().flatMap(c -> c.getConnectedInventories().stream()).
 				collect(Collectors.groupingBy(IPriority.GETTER, () -> new EnumMap<>(Priority.class), Collectors.toList()));
+		Set<Object> seenHandlers = new HashSet<>();
+		Set<ChestKey> seenChests = new HashSet<>();
 		Set<IInventoryAccess> allRoots = new HashSet<>();
 		allRoots.add(this);
 		Set<IProxy> dejaVu = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (int i = Priority.VALUES.length - 1; i >= 0; i--) {
 			for (IInventoryAccess a : map.getOrDefault(Priority.VALUES[i], Collections.emptyList())) {
+				Object platformHandler = a.get();
+				if (!seenHandlers.add(platformHandler))continue;
 				IInventoryAccess root = a.getRootHandler(dejaVu);
-				if (root instanceof MultiInventoryAccess)continue;//skip
-				if (allRoots.add(root))
-					newConnections.add(a);
+				if (root instanceof MultiInventoryAccess || !allRoots.add(root))continue;
+				if (platformHandler != null && root instanceof BlockInventoryAccess block) {
+					ChestKey chest = block.getChestKey();
+					if (chest != null && !seenChests.add(chest))continue;
+				}
+				newConnections.add(a);
 			}
 		}
 		if (!connected.equals(newConnections)) {

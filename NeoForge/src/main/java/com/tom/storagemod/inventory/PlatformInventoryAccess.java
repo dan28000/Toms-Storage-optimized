@@ -96,6 +96,10 @@ public interface PlatformInventoryAccess extends IInventoryAccess {
 			return valid && itemCache.getCapability() != null;
 		}
 
+		VanillaMultiblockInventories.ChestKey getChestKey() {
+			return valid ? VanillaMultiblockInventories.getChestKey(itemCache.level(), itemCache.pos()) : null;
+		}
+
 		@Override
 		public IInventoryAccess getRootHandler(Set<IProxy> dejaVu) {
 			if (get() instanceof IProxy p) {
