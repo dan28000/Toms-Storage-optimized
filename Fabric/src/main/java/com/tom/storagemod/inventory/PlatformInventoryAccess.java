@@ -2,6 +2,7 @@ package com.tom.storagemod.inventory;
 
 import java.util.Set;
 
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.lookup.v1.block.BlockApiCache;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
@@ -9,6 +10,7 @@ import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -20,6 +22,23 @@ import com.tom.storagemod.util.IValidInfo;
 import com.tom.storagemod.util.WorldStates;
 
 public interface PlatformInventoryAccess extends IInventoryAccess {
+	Identifier DRAWER_ACCESS_POINT = Identifier.tryBuild("extended_drawers", "access_point");
+
+	static boolean supportsAutomaticRouting(Level level, BlockPos pos) {
+		return FabricLoader.getInstance().isModLoaded("extended_drawers")
+				&& isDrawerAccessPoint(level, MultiInventoryAccess.getRoutingTarget(level, pos));
+	}
+
+	static boolean supportsStockMoves(Level level, BlockPos pos) {
+		return MultiInventoryAccess.isStockContainer(level, MultiInventoryAccess.getRoutingTarget(level, pos))
+				|| supportsAutomaticRouting(level, pos);
+	}
+
+	private static boolean isDrawerAccessPoint(Level level, BlockPos pos) {
+		return level.isLoaded(pos)
+				&& level.getBlockState(pos).getBlock().builtInRegistryHolder().key().identifier().equals(DRAWER_ACCESS_POINT);
+	}
+
 	public static final PlatformInventoryAccess EMPTY = new PlatformInventoryAccess() {
 
 		@Override
@@ -93,6 +112,14 @@ public interface PlatformInventoryAccess extends IInventoryAccess {
 
 		public boolean exists() {
 			return get() != null;
+		}
+
+		boolean isDrawerAccessPoint() {
+			return cache != null && PlatformInventoryAccess.isDrawerAccessPoint(cache.getLevel(), cache.getPos());
+		}
+
+		boolean isStockContainer() {
+			return cache != null && MultiInventoryAccess.isStockContainer(cache.getLevel(), cache.getPos());
 		}
 
 		VanillaMultiblockInventories.ChestKey getChestKey() {

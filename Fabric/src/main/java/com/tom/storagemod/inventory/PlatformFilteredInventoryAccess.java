@@ -37,13 +37,13 @@ public class PlatformFilteredInventoryAccess extends FilteringStorage<ItemVarian
 			}
 
 			@Override
-			protected int getCount(StorageView<ItemVariant> is) {
-				return (int) (filter.isKeepLast() ? is.getAmount() - 1 : is.getAmount());
+			protected long getCount(StorageView<ItemVariant> is) {
+				return filter.isKeepLast() ? is.getAmount() - 1 : is.getAmount();
 			}
 
 			@Override
-			protected int getCount(FabricStack is) {
-				return (int) (filter.isKeepLast() ? is.count() - 1 : is.count());
+			protected long getCount(FabricStack is) {
+				return filter.isKeepLast() ? is.count() - 1 : is.count();
 			}
 
 			@Override

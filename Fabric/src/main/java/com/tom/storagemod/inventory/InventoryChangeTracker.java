@@ -57,19 +57,19 @@ public class InventoryChangeTracker implements IInventoryChangeTracker, IChangeN
 		return true;
 	}
 
-	protected int getCount(StorageView<ItemVariant> is) {
-		return (int) is.getAmount();
+	protected long getCount(StorageView<ItemVariant> is) {
+		return is.getAmount();
 	}
 
-	protected int getCount(FabricStack is) {
-		return (int) is.count();
+	protected long getCount(FabricStack is) {
+		return is.count();
 	}
 
 	private boolean updateChange(StorageView<ItemVariant> iv) {
 		StorageView<ItemVariant> uv = iv.getUnderlyingView();
 		StoredItemStack li = lastItems.get(uv);
 		if (!iv.isResourceBlank() && checkFilter(iv)) {
-			int cnt = getCount(iv);
+			long cnt = getCount(iv);
 			if (li == null || !ItemStack.isSameItemSameComponents(li.getStack(), iv.getResource().toStack())) {
 				lastItems.put(uv, new StoredItemStack(iv.getResource().toStack(), cnt, iv.getResource().hashCode()));
 				return true;
@@ -220,7 +220,7 @@ public class InventoryChangeTracker implements IInventoryChangeTracker, IChangeN
 		if (!st.item().isBlank()) {
 			ItemStack is = st.item().toStack();
 			if (checkFilter(new StoredItemStack(is, st.count(), st.item().hashCode()))) {
-				int cnt = getCount(st);
+				long cnt = getCount(st);
 				if (li == null || !ItemStack.isSameItemSameComponents(li.getStack(), is)) {
 					mod.put(uv, new StoredItemStack(is, cnt, st.item().hashCode()));
 					return true;

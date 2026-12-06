@@ -3,6 +3,7 @@ package com.tom.storagemod.inventory.filter;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.tom.storagemod.inventory.BlockFilter.StockMove;
 import com.tom.storagemod.inventory.StoredItemStack;
 import com.tom.storagemod.util.Priority;
 
@@ -10,6 +11,18 @@ public interface IFilter {
 	ItemPredicate getItemPred();
 	boolean isKeepLast();
 	Priority getPriority();
+
+	default int getMinimumNetworkCount() {
+		return 0;
+	}
+
+	default boolean isAutomaticRouting() {
+		return false;
+	}
+
+	default StockMove getStockMove() {
+		return null;
+	}
 
 	public static class MultiFilter implements IFilter, ItemPredicate {
 		private List<IFilter> filters = new ArrayList<>();
@@ -52,6 +65,29 @@ public interface IFilter {
 				s += f.getPriority().getSorting();
 			}
 			return Priority.fromSorting(s);
+		}
+
+		@Override
+		public int getMinimumNetworkCount() {
+			int minimum = 0;
+			for (IFilter f : filters) {
+				minimum = Math.max(minimum, f.getMinimumNetworkCount());
+			}
+			return minimum;
+		}
+
+		@Override
+		public boolean isAutomaticRouting() {
+			return filters.stream().anyMatch(IFilter::isAutomaticRouting);
+		}
+
+		@Override
+		public StockMove getStockMove() {
+			for (IFilter filter : filters) {
+				StockMove move = filter.getStockMove();
+				if (move != null)return move;
+			}
+			return null;
 		}
 
 		@Override

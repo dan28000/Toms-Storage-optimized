@@ -96,6 +96,10 @@ public interface PlatformInventoryAccess extends IInventoryAccess {
 			return valid && itemCache.getCapability() != null;
 		}
 
+		boolean isStockContainer() {
+			return valid && MultiInventoryAccess.isStockContainer(itemCache.level(), itemCache.pos());
+		}
+
 		VanillaMultiblockInventories.ChestKey getChestKey() {
 			return valid ? VanillaMultiblockInventories.getChestKey(itemCache.level(), itemCache.pos()) : null;
 		}
@@ -137,6 +141,14 @@ public interface PlatformInventoryAccess extends IInventoryAccess {
 		ResourceHandler<ItemResource> itemHandler = get();
 		if (itemHandler == null)return 0;
 		return itemHandler.size();
+	}
+
+	public static boolean supportsAutomaticRouting(Level level, BlockPos pos) {
+		return false;
+	}
+
+	public static boolean supportsStockMoves(Level level, BlockPos pos) {
+		return MultiInventoryAccess.isStockContainer(level, MultiInventoryAccess.getRoutingTarget(level, pos));
 	}
 
 	public static BlockFilter getBlockFilterAt(Level level, BlockPos p, boolean make) {

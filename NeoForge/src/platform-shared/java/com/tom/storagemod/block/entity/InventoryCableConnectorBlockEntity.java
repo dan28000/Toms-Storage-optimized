@@ -120,6 +120,7 @@ public class InventoryCableConnectorBlockEntity extends PaintedBlockEntity imple
 					else self = block;
 				}
 			}
+			if (self == mergedHandler)mergedHandler.tickRouting(level);
 		}
 	}
 

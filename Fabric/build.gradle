@@ -74,6 +74,7 @@ dependencies {
 	compileOnly('maven.modrinth:sodium:mc26.2-0.9.1-fabric')
 	compileOnly('maven.modrinth:iris:1.11.2+26.2-fabric')
 	compileOnly('maven.modrinth:vivecraft:26.2-1.3.14-fabric')
+	compileOnly('maven.modrinth:extended-drawers:1GrnCGEz')
 	implementation "com.electronwill.night-config:core:3.6.6"
 	implementation "com.electronwill.night-config:toml:3.6.6"
 	implementation("org.lwjgl:lwjgl-openvr:3.3.3")

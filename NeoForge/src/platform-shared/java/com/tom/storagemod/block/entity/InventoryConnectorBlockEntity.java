@@ -73,6 +73,7 @@ public class InventoryConnectorBlockEntity extends PlatformBlockEntity implement
 			handler.build(this, linkedConnectors);
 			handlerDirty = false;
 		}
+		handler.tickRouting(level);
 	}
 
 	public void markNetworkDirty() {

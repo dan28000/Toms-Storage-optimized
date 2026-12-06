@@ -5,7 +5,10 @@ import java.util.Arrays;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.TransferPreconditions;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+
+import com.tom.storagemod.inventory.PlatformInventoryAccess.BlockInventoryAccess;
 
 public class PlatformMultiInventoryAccess extends MultiInventoryAccess implements ResourceHandler<ItemResource> {
 	private int[] offsets = new int[0];
@@ -15,6 +18,28 @@ public class PlatformMultiInventoryAccess extends MultiInventoryAccess implement
 	@Override
 	public ResourceHandler<ItemResource> get() {
 		return this;
+	}
+
+	@Override
+	protected int stockSourceSlots(BlockInventoryAccess source) {
+		var handler = source.get();
+		return handler == null ? 0 : handler.size();
+	}
+
+	@Override
+	protected int moveStock(BlockInventoryAccess source, int slot, PlatformFilteredInventoryAccess destination, int limit) {
+		var handler = source.get();
+		if (handler == null)return 0;
+		var resource = handler.getResource(slot);
+		if (resource.isEmpty() || !canInsertInto(destination, resource::toStack))return 0;
+
+		int available = Math.min(limit, handler.getAmountAsInt(slot));
+		try (Transaction transaction = Transaction.open(null)) {
+			int inserted = destination.insert(resource, available, transaction);
+			if (inserted == 0 || handler.extract(slot, resource, inserted, transaction) != inserted)return 0;
+			transaction.commit();
+			return inserted;
+		}
 	}
 
 	private int findInventory(int slot) {
@@ -129,9 +154,12 @@ public class PlatformMultiInventoryAccess extends MultiInventoryAccess implement
 		int arrayIndex = findInventory(slot);
 		int invSlot = slot - offsets[arrayIndex];
 
-		int s = getHandler(arrayIndex, invSlot).insert(invSlot, resource, amount, transaction);
-		calling = false;
-		return s;
+		try {
+			if (!canInsertInto(connected.get(arrayIndex), resource::toStack))return 0;
+			return getHandler(arrayIndex, invSlot).insert(invSlot, resource, amount, transaction);
+		} finally {
+			calling = false;
+		}
 	}
 
 	@Override

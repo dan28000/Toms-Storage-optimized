@@ -4,6 +4,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -27,6 +29,11 @@ public class InventoryConfiguratorScreen extends TSContainerScreen<InventoryConf
 	protected EnumCycleButton<Direction> buttonSide;
 	protected IconButton buttonAddConnected, buttonRemoveAll, buttonRemoveFilter;
 	protected ToggleButton buttonSkip, buttonKeepLast;
+	private EditBox minimumCount;
+	private Button applyMinimumCount;
+	private Button routingMode;
+	private Button moveStock;
+	private int displayedMinimumCount;
 
 	public InventoryConfiguratorScreen(InventoryConfiguratorMenu menu, Inventory p_97742_, Component p_97743_) {
 		super(menu, p_97742_, p_97743_);
@@ -85,6 +92,66 @@ public class InventoryConfiguratorScreen extends TSContainerScreen<InventoryConf
 			click(7);
 		}));
 		buttonRemoveFilter.setTooltip(Tooltip.create(Component.translatable("tooltip.toms_storage.inv_config.remove_filter")));
+
+		Component countLabel = Component.translatable("label.toms_storage.inv_config.minimum_network_count");
+		minimumCount = addRenderableWidget(new EditBox(font, leftPos + 64, topPos + 53, 62, 16, countLabel));
+		minimumCount.setMaxLength(10);
+		minimumCount.setTooltip(Tooltip.create(Component.translatable("tooltip.toms_storage.inv_config.minimum_network_count")));
+		applyMinimumCount = addRenderableWidget(Button.builder(Component.translatable("button.toms_storage.inv_config.apply"), button ->
+			menu.sendMinimumNetworkCount(parseMinimumCount(minimumCount.getValue())))
+				.bounds(leftPos + 130, topPos + 53, 38, 16).build());
+		minimumCount.setResponder(this::updateApplyMinimumCount);
+		syncMinimumCount();
+
+		routingMode = addRenderableWidget(Button.builder(Component.empty(), button -> menu.sendAutomaticRouting(!menu.automaticRouting))
+				.bounds(leftPos + 103, topPos + 31, 65, 18).build());
+		routingMode.setTooltip(Tooltip.create(Component.translatable("tooltip.toms_storage.inv_config.routing_mode")));
+		moveStock = addRenderableWidget(Button.builder(Component.empty(), button -> menu.sendMoveExistingStock(!menu.moveExistingStock))
+				.bounds(leftPos + 8, topPos + 31, 69, 18).build());
+		moveStock.setTooltip(Tooltip.create(Component.translatable("tooltip.toms_storage.inv_config.move_stock")));
+		updateRoutingButtons();
+	}
+
+	private void updateRoutingButtons() {
+		routingMode.visible = menu.supportsAutomaticRouting;
+		routingMode.setMessage(Component.translatable(menu.automaticRouting
+				? "button.toms_storage.inv_config.automatic" : "button.toms_storage.inv_config.manual"));
+		moveStock.visible = menu.supportsStockMoves;
+		moveStock.setMessage(Component.translatable(menu.moveExistingStock
+				? "button.toms_storage.inv_config.move_stock_on" : "button.toms_storage.inv_config.move_stock_off"));
+	}
+
+	private static int parseMinimumCount(String value) {
+		if (value.isEmpty() || !value.chars().allMatch(c -> c >= '0' && c <= '9'))return -1;
+		try {
+			return Integer.parseInt(value);
+		} catch (NumberFormatException e) {
+			return -1;
+		}
+	}
+
+	private void updateApplyMinimumCount(String value) {
+		int count = parseMinimumCount(value);
+		applyMinimumCount.active = count >= 0 && count != displayedMinimumCount;
+	}
+
+	private void syncMinimumCount() {
+		displayedMinimumCount = menu.minimumNetworkCount;
+		minimumCount.setValue(Integer.toString(displayedMinimumCount));
+		updateApplyMinimumCount(minimumCount.getValue());
+	}
+
+	@Override
+	protected void containerTick() {
+		super.containerTick();
+		if (displayedMinimumCount != menu.minimumNetworkCount)syncMinimumCount();
+		updateRoutingButtons();
+	}
+
+	@Override
+	protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		super.extractLabels(graphics, mouseX, mouseY);
+		graphics.text(font, Component.translatable("label.toms_storage.inv_config.minimum_network_count"), 8, 57, 0xFF404040, false);
 	}
 
 	@Override

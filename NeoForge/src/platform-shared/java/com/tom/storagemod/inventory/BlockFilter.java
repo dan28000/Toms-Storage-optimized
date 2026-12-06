@@ -33,12 +33,16 @@ public class BlockFilter implements IFilter {
 	private Set<BlockPos> connected;
 	public BasicContainer filter = new BasicContainer(1);
 	private boolean skip, keepLast;
+	private int minimumNetworkCount;
+	private boolean automaticRouting;
+	private StockMove stockMove;
 	private Priority priority;
 	private ItemFilter itemFilter = ItemFilter.TRUE;
 	private boolean filterNeedsUpdate = true;
 	private boolean multiblockFilled;
 
-	public static record BlockFilterState(BlockPos pos, List<BlockPos> connected, boolean skip, Direction side, ItemStack filter, Priority priority, boolean keepLast) {}
+	public static record BlockFilterState(BlockPos pos, List<BlockPos> connected, boolean skip, Direction side, ItemStack filter, Priority priority, boolean keepLast,
+			int minimumNetworkCount, boolean automaticRouting, boolean moveExistingStock) {}
 
 	public static final MapCodec<BlockFilterState> STATE_CODEC = RecordCodecBuilder.<BlockFilterState>mapCodec(b -> {
 		return b.group(
@@ -48,7 +52,10 @@ public class BlockFilter implements IFilter {
 				Direction.CODEC.fieldOf("side").forGetter(BlockFilterState::side),
 				ItemStack.OPTIONAL_CODEC.fieldOf("filter").forGetter(BlockFilterState::filter),
 				Priority.CODEC.fieldOf("priority").forGetter(BlockFilterState::priority),
-				Codec.BOOL.fieldOf("keep_last").forGetter(BlockFilterState::keepLast)
+				Codec.BOOL.fieldOf("keep_last").forGetter(BlockFilterState::keepLast),
+				Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("minimum_network_count", 0).forGetter(BlockFilterState::minimumNetworkCount),
+				Codec.BOOL.optionalFieldOf("automatic_routing", false).forGetter(BlockFilterState::automaticRouting),
+				Codec.BOOL.optionalFieldOf("move_existing_stock", false).forGetter(BlockFilterState::moveExistingStock)
 				).apply(b, BlockFilterState::new);
 	});
 	public static final Codec<BlockFilter> CODEC = STATE_CODEC.codec().xmap(BlockFilter::new, BlockFilter::storeState);
@@ -75,6 +82,9 @@ public class BlockFilter implements IFilter {
 		filter.setItem(0, state.filter());
 		this.priority = state.priority();
 		this.keepLast = state.keepLast();
+		this.minimumNetworkCount = state.minimumNetworkCount();
+		this.automaticRouting = state.automaticRouting();
+		setMoveExistingStock(state.moveExistingStock());
 		multiblockFilled = true;
 	}
 
@@ -91,7 +101,8 @@ public class BlockFilter implements IFilter {
 	}
 
 	public BlockFilterState storeState() {
-		return new BlockFilterState(pos, new ArrayList<>(connected), skip, side, filter.getItem(0).copy(), priority, keepLast);
+		return new BlockFilterState(pos, new ArrayList<>(connected), skip, side, filter.getItem(0).copy(),
+				priority, keepLast, minimumNetworkCount, automaticRouting, stockMove != null);
 	}
 
 	public void dropContents(LevelAccessor level, BlockPos pos2) {
@@ -175,6 +186,40 @@ public class BlockFilter implements IFilter {
 
 	public void setKeepLast(boolean keepLast) {
 		this.keepLast = keepLast;
+	}
+
+	@Override
+	public int getMinimumNetworkCount() {
+		return minimumNetworkCount;
+	}
+
+	public void setMinimumNetworkCount(int minimumNetworkCount) {
+		this.minimumNetworkCount = minimumNetworkCount;
+	}
+
+	@Override
+	public boolean isAutomaticRouting() {
+		return automaticRouting;
+	}
+
+	public void setAutomaticRouting(boolean automaticRouting) {
+		this.automaticRouting = automaticRouting;
+	}
+
+	@Override
+	public StockMove getStockMove() {
+		return stockMove;
+	}
+
+	public void setMoveExistingStock(boolean enabled) {
+		if (!enabled)stockMove = null;
+		else if (stockMove == null)stockMove = new StockMove();
+	}
+
+	public static class StockMove {
+		long nextTick;
+		int sourceIndex;
+		int slot;
 	}
 
 	public void markFilterDirty() {
