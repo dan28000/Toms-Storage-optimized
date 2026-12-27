@@ -10,6 +10,7 @@ public class StorageTags {
 	public static final TagKey<Block> TRIMS = create("trims");
 	public static final TagKey<Block> INV_CONNECTOR_SKIP = create("inventory_connector_skip");
 	public static final TagKey<Block> INV_CONFIG_SKIP = create("inventory_configurator_skip");
+	public static final TagKey<Block> DRAWER_SOURCES = create("drawer_sources");
 
 	private static TagKey<Block> create(String loc) {
 		return TagKey.create(Registries.BLOCK, Identifier.tryBuild(StorageMod.modid, loc));

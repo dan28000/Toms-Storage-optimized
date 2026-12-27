@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -30,6 +31,8 @@ import com.tom.storagemod.util.WorldStates;
 public abstract class MultiInventoryAccess implements IInventoryAccess {
 	protected List<IInventoryAccess> connected = new ArrayList<>();
 	protected MultiChangeTracker tracker = new MultiChangeTracker();
+	private List<IInventoryAccess> inventories = Collections.emptyList();
+	private boolean leader;
 
 	public MultiInventoryAccess() {
 		WorldStates.trackers.put(getPlatformHandler(), tracker());
@@ -68,10 +71,37 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 				newConnections.add(a);
 			}
 		}
-		if (!connected.equals(newConnections)) {
-			connected = newConnections;
-		}
+		inventories = newConnections;
+		leader = isLeader(self, all);
+		arrangeConnections();
 		refresh();
+	}
+
+	protected void arrangeConnections() {
+		List<IInventoryAccess> arranged = arrange(inventories);
+		if (!connected.equals(arranged)) {
+			connected = arranged;
+		}
+	}
+
+	/** Every connector of a network has its own handler, only one of them should do the work of the whole network. */
+	private static boolean isLeader(IInventoryConnector self, Set<IInventoryConnector> all) {
+		return all.stream().filter(IInventoryConnector::hasConnectedInventories)
+				.filter(c -> c instanceof BlockEntity be && be.getLevel() != null && be.getLevel().shouldTickBlocksAt(be.getBlockPos()))
+				.min(Comparator.<IInventoryConnector, String>comparing(c -> ((BlockEntity) c).getLevel().dimension().identifier().toString())
+						.thenComparing(c -> ((BlockEntity) c).getBlockPos()))
+				.orElse(null) == self;
+	}
+
+	protected List<IInventoryAccess> arrange(List<IInventoryAccess> connections) {
+		return connections;
+	}
+
+	public void updateServer(Level level) {
+	}
+
+	protected boolean isLeader() {
+		return leader;
 	}
 
 	@Override
@@ -123,6 +153,7 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 
 	public void clear() {
 		connected = Collections.emptyList();
+		inventories = Collections.emptyList();
 	}
 
 	public int getInventoryCount() {
@@ -304,6 +335,6 @@ public abstract class MultiInventoryAccess implements IInventoryAccess {
 	}
 
 	public Collection<IInventoryAccess> getConnected() {
-		return connected;
+		return inventories;
 	}
 }

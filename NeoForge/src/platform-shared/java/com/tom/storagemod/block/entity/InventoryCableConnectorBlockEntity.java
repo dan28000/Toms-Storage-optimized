@@ -72,6 +72,7 @@ public class InventoryCableConnectorBlockEntity extends PaintedBlockEntity imple
 
 	@Override
 	public void updateServer() {
+		if (beaconLevel >= 0)mergedHandler.updateServer(level);
 		long time = level.getGameTime();
 		if(time % 20 == Math.abs(worldPosition.hashCode()) % 20) {
 			BlockState state = level.getBlockState(worldPosition);

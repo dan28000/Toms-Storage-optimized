@@ -2,6 +2,7 @@ package com.tom.storagemod.inventory;
 
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.NoSuchElementException;
 
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
@@ -10,14 +11,46 @@ import net.fabricmc.fabric.api.transfer.v1.storage.StoragePreconditions;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
 import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.world.level.Level;
+
+import com.tom.storagemod.Config;
 
 public class PlatformMultiInventoryAccess extends MultiInventoryAccess implements Storage<ItemVariant> {
+	static final String EXTENDED_DRAWERS = "extended_drawers";
+	static final boolean EXTENDED_DRAWERS_LOADED = FabricLoader.getInstance().isModLoaded(EXTENDED_DRAWERS);
+
+	private DrawerNetwork drawers;
 	private boolean iterating;
 	private boolean calling;
 
 	@Override
 	public Storage<ItemVariant> get() {
 		return this;
+	}
+
+	@Override
+	protected List<IInventoryAccess> arrange(List<IInventoryAccess> connections) {
+		if (!EXTENDED_DRAWERS_LOADED || !Config.get().fillDrawersFirst) {
+			drawers = null;
+			return connections;
+		}
+		if (drawers == null)drawers = new DrawerNetwork();
+		return drawers.arrange(connections);
+	}
+
+	@Override
+	public void updateServer(Level level) {
+		if (drawers == null || !drawers.isActive())return;
+		long time = level.getGameTime();
+		if (time % DrawerNetwork.CHECK_INTERVAL == 0 && drawers.isOutdated())arrangeConnections();
+		if (isLeader())drawers.tick(time);
+	}
+
+	@Override
+	public int getInventoryCount() {
+		// The drawer overflow entry isn't a real inventory.
+		return drawers != null && drawers.isActive() && !connected.isEmpty() ? connected.size() - 1 : connected.size();
 	}
 
 	@Override

@@ -95,6 +95,14 @@ public interface PlatformInventoryAccess extends IInventoryAccess {
 			return get() != null;
 		}
 
+		boolean isLoaded() {
+			return cache != null && cache.getLevel().isLoaded(cache.getPos());
+		}
+
+		BlockState getLoadedState() {
+			return isLoaded() ? cache.getLevel().getBlockState(cache.getPos()) : null;
+		}
+
 		VanillaMultiblockInventories.ChestKey getChestKey() {
 			return cache == null ? null : VanillaMultiblockInventories.getChestKey(cache.getLevel(), cache.getPos());
 		}

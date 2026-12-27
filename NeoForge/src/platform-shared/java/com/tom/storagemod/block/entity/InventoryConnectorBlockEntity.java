@@ -52,6 +52,7 @@ public class InventoryConnectorBlockEntity extends PlatformBlockEntity implement
 	@Override
 	public void updateServer() {
 		if (level == null)return;
+		handler.updateServer(level);
 		long time = level.getGameTime();
 		if (time % 20 != Math.abs(worldPosition.hashCode() % 20))return;
 

@@ -2,6 +2,7 @@ package com.tom.storagemod.inventory;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -23,8 +24,9 @@ import com.tom.storagemod.inventory.filter.ItemPredicate;
 public class InventoryChangeTracker implements IInventoryChangeTracker, IChangeNotifier, IMultiThreadedTracker<InventoryImage, InvState> {
 	public static final InventoryChangeTracker NULL = new InventoryChangeTracker(null);
 	private Storage<ItemVariant> storage;
-	private long lastUpdate, lastVersion, lastChange;
+	private long lastUpdate, lastVersion = -1, lastChange;
 	private Map<StorageView<ItemVariant>, StoredItemStack> lastItems = new HashMap<>();
+	private List<?> lastDrawers = List.of();
 
 	public InventoryChangeTracker(Storage<ItemVariant> itemHandler) {
 		storage = itemHandler;
@@ -37,6 +39,7 @@ public class InventoryChangeTracker implements IInventoryChangeTracker, IChangeN
 		if (lastUpdate != level.getGameTime()) {
 			long ver = h.getVersion();
 			if (ver != lastVersion) {
+				checkDrawers(h);
 				boolean change = false;
 				for (StorageView<ItemVariant> is : h) {
 					change |= updateChange(is);
@@ -47,6 +50,16 @@ public class InventoryChangeTracker implements IInventoryChangeTracker, IChangeN
 			}
 		}
 		return lastChange;
+	}
+
+	/** An access point keeps its storage when drawers are removed, so their items have to be forgotten here. */
+	private void checkDrawers(Storage<ItemVariant> h) {
+		if (!PlatformMultiInventoryAccess.EXTENDED_DRAWERS_LOADED)return;
+		List<?> drawers = DrawerInventoryAccess.slotsOf(h);
+		if (drawers.equals(lastDrawers))return;
+		lastDrawers = List.copyOf(drawers);
+		lastItems.clear();
+		lastChange = System.nanoTime();
 	}
 
 	protected boolean checkFilter(StorageView<ItemVariant> stack) {
@@ -196,6 +209,7 @@ public class InventoryChangeTracker implements IInventoryChangeTracker, IChangeN
 		if (h == null)return null;
 		long ver = h.getVersion();
 		if (ver == lastVersion)return null;
+		checkDrawers(h);
 		InventoryImage im = new InventoryImage(ver);
 		for (StorageView<ItemVariant> is : h)im.addStack(is);
 		return im;
