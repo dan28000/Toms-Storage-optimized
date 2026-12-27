@@ -94,22 +94,25 @@ final class DrawerNetwork {
 		List<IInventoryAccess> others = new ArrayList<>(connections.size());
 		Set<Object> covered = Collections.newSetFromMap(new IdentityHashMap<>());
 		// Access points go first, they include every drawer that the connectors could also reach directly.
+		List<IInventoryAccess> single = new ArrayList<>();
 		for (IInventoryAccess a : connections) {
-			if (!isAccessPoint(a))continue;
-			BlockInventoryAccess block = blockOf(a);
-			Storage<ItemVariant> storage = block.get();
-			if (storage == null || !covered.add(storage) || isCovered(storage, covered))continue;
-			addViews(storage, covered);
-			newDrawers.add(new DrawerInventoryAccess(a, block));
-		}
-		for (IInventoryAccess a : connections) {
-			if (isAccessPoint(a))continue;
 			BlockInventoryAccess block = blockOf(a);
 			BlockState state = block == null ? null : block.getLoadedState();
 			if (state == null || !isExtendedDrawers(state)) {
 				others.add(a);
 				continue;
 			}
+			if (!blockId(state).equals(ACCESS_POINT)) {
+				single.add(a);
+				continue;
+			}
+			Storage<ItemVariant> storage = block.get();
+			if (storage == null || !covered.add(storage) || isCovered(storage, covered))continue;
+			addViews(storage, covered);
+			newDrawers.add(new DrawerInventoryAccess(a, block));
+		}
+		for (IInventoryAccess a : single) {
+			BlockInventoryAccess block = blockOf(a);
 			Storage<ItemVariant> storage = block.get();
 			if (storage == null || isCovered(storage, covered))continue;
 			if (DrawerInventoryAccess.slotsOf(storage).isEmpty()) {
@@ -145,12 +148,6 @@ final class DrawerNetwork {
 		return blockId(state).getNamespace().startsWith(PlatformMultiInventoryAccess.EXTENDED_DRAWERS);
 	}
 
-	private static boolean isAccessPoint(IInventoryAccess access) {
-		BlockInventoryAccess block = blockOf(access);
-		BlockState state = block == null ? null : block.getLoadedState();
-		return state != null && blockId(state).equals(ACCESS_POINT);
-	}
-
 	private static void addViews(Storage<ItemVariant> storage, Set<Object> views) {
 		for (StorageView<ItemVariant> view : storage)views.add(view.getUnderlyingView());
 	}
@@ -181,6 +178,10 @@ final class DrawerNetwork {
 			int budget = SLOTS_PER_TICK;
 			Set<DrawerStorage> present = step == Step.MOVE ? getPresentSlots() : null;
 			while (budget > 0 && scanIndex < scan.size()) {
+				if (step == Step.MOVE && targets.isEmpty()) {
+					scanIndex = scan.size();
+					break;
+				}
 				IInventoryAccess source = scan.get(scanIndex++);
 				if (isSource(source))budget -= step == Step.COUNT ? count(source) : move(source, present);
 				else budget--;
@@ -631,14 +632,21 @@ final class DrawerNetwork {
 				ItemVariant item = view.getResource();
 				List<Target> slots = targets.get(item);
 				if (slots == null)continue;
-				for (Target target : slots) {
-					if (priority.compareTo(target.priority()) > 0 || !present.contains(target.slot()))continue;
+				for (Iterator<Target> itr = slots.iterator();itr.hasNext();) {
+					Target target = itr.next();
+					// Full slots are dropped, an abundant item can have hundreds of them.
+					if (!present.contains(target.slot()) || getRoom(target.slot(), item) <= 0) {
+						itr.remove();
+						continue;
+					}
+					if (priority.compareTo(target.priority()) > 0)continue;
 					if (move(view, item, target.slot(), tr)) {
 						cost += MOVE_COST;
 						changed = true;
 					}
 					if (view.isResourceBlank())break;
 				}
+				if (slots.isEmpty())targets.remove(item);
 			}
 			if (changed)tr.commit();
 		}
