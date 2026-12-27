@@ -46,6 +46,8 @@ final class DrawerNetwork {
 	private static final int SLOTS_PER_TICK = 2048;
 	private static final int MOVE_COST = 32;
 	private static final int MAX_CLAIM_TRIES = 64;
+	/** Comparing layouts takes longer with more slots, so large networks do it less often: 1000 slots wait about 6 seconds. */
+	private static final int REORGANIZE_SLOTS_PER_TICK = 8;
 	// Up to a stack is just as well off in a single chest slot.
 	private static final int MIN_CLAIM_AMOUNT = 64;
 
@@ -69,10 +71,12 @@ final class DrawerNetwork {
 	private final Object2LongOpenHashMap<ItemVariant> counts = new Object2LongOpenHashMap<>();
 	private final Map<ItemVariant, List<Target>> targets = new HashMap<>();
 	private final Set<ItemVariant> held = new HashSet<>();
+	private Set<DrawerStorage> presentSlots;
 	private boolean moved, reorganized;
 	private int delay = MIN_DELAY;
 	private long nextScan = Long.MAX_VALUE;
 	private long lastLayout;
+	private long nextReorganize;
 
 	boolean isActive() {
 		return !drawers.isEmpty();
@@ -124,7 +128,10 @@ final class DrawerNetwork {
 		}
 		drawers = newDrawers;
 		sources = others;
-		slotCount = countSlots(newDrawers);
+		int slots = countSlots(newDrawers);
+		// Added or removed drawers are worth a look right away.
+		if (slots != slotCount)nextReorganize = 0;
+		slotCount = slots;
 		if (newDrawers.isEmpty())return connections;
 
 		List<IInventoryAccess> result = new ArrayList<>(newDrawers);
@@ -173,22 +180,22 @@ final class DrawerNetwork {
 				}
 			}
 			if (time < nextScan)return;
-			begin();
+			begin(time);
 		} else {
 			int budget = SLOTS_PER_TICK;
-			Set<DrawerStorage> present = step == Step.MOVE ? getPresentSlots() : null;
+			presentSlots = null;
 			while (budget > 0 && scanIndex < scan.size()) {
 				if (step == Step.MOVE && targets.isEmpty()) {
 					scanIndex = scan.size();
 					break;
 				}
 				IInventoryAccess source = scan.get(scanIndex++);
-				if (isSource(source))budget -= step == Step.COUNT ? count(source) : move(source, present);
+				if (isSource(source))budget -= step == Step.COUNT ? count(source) : move(source);
 				else budget--;
 			}
 			if (scanIndex < scan.size())return;
 			if (step == Step.COUNT) {
-				reorganized = !reorganized && Config.get().reorganizeDrawers && reorganize();
+				reorganized = !reorganized && Config.get().reorganizeDrawers && time >= nextReorganize && reorganize(time);
 				if (reorganized) {
 					// The contents changed, so the next scan starts over to fill the new layout.
 					step = Step.IDLE;
@@ -204,6 +211,7 @@ final class DrawerNetwork {
 			counts.clear();
 			targets.clear();
 			held.clear();
+			presentSlots = null;
 			scan = List.of();
 			delay = moved ? MIN_DELAY : Math.min(delay * 2, MAX_DELAY);
 			nextScan = time + (reorganized ? 1 : delay);
@@ -221,13 +229,16 @@ final class DrawerNetwork {
 		return layout;
 	}
 
-	private Set<DrawerStorage> getPresentSlots() {
-		Set<DrawerStorage> present = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (DrawerInventoryAccess drawer : drawers)present.addAll(drawer.slots());
-		return present;
+	/** Only looked up once per tick, and only when there is something to move. Large networks have thousands of slots. */
+	private boolean isPresent(DrawerStorage slot) {
+		if (presentSlots == null) {
+			presentSlots = Collections.newSetFromMap(new IdentityHashMap<>(countSlots(drawers)));
+			for (DrawerInventoryAccess drawer : drawers)presentSlots.addAll(drawer.slots());
+		}
+		return presentSlots.contains(slot);
 	}
 
-	private void begin() {
+	private void begin(long time) {
 		moved = false;
 		boolean hasEmpty = false;
 		for (DrawerInventoryAccess drawer : drawers) {
@@ -246,7 +257,7 @@ final class DrawerNetwork {
 		}
 		scan = sources;
 		scanIndex = 0;
-		if (hasEmpty || canReorganize())step = Step.COUNT;
+		if (hasEmpty || canReorganize(time))step = Step.COUNT;
 		else startMoving();
 	}
 
@@ -368,11 +379,12 @@ final class DrawerNetwork {
 		return !items.isEmpty() && (differs || repeats);
 	}
 
-	private boolean canReorganize() {
-		return Config.get().reorganizeDrawers && getMovableSlots().values().stream().anyMatch(DrawerNetwork::canReorganize);
+	private boolean canReorganize(long time) {
+		return Config.get().reorganizeDrawers && time >= nextReorganize && getMovableSlots().values().stream().anyMatch(DrawerNetwork::canReorganize);
 	}
 
-	private boolean reorganize() {
+	private boolean reorganize(long time) {
+		nextReorganize = time + slotCount / REORGANIZE_SLOTS_PER_TICK;
 		boolean changed = false;
 		for (Map.Entry<Priority, List<MovableSlot>> e : getMovableSlots().entrySet()) {
 			List<MovableSlot> slots = e.getValue();
@@ -621,7 +633,7 @@ final class DrawerNetwork {
 		return view == null ? 0 : Math.max(0, view.getCapacity() - view.getAmount());
 	}
 
-	private int move(IInventoryAccess source, Set<DrawerStorage> present) {
+	private int move(IInventoryAccess source) {
 		Priority priority = IPriority.get(source);
 		int cost = 1;
 		boolean changed = false;
@@ -635,7 +647,7 @@ final class DrawerNetwork {
 				for (Iterator<Target> itr = slots.iterator();itr.hasNext();) {
 					Target target = itr.next();
 					// Full slots are dropped, an abundant item can have hundreds of them.
-					if (!present.contains(target.slot()) || getRoom(target.slot(), item) <= 0) {
+					if (getRoom(target.slot(), item) <= 0 || !isPresent(target.slot())) {
 						itr.remove();
 						continue;
 					}
